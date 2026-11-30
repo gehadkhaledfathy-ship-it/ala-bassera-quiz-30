@@ -694,6 +694,20 @@
           </div>
         </div>
         <div id="adminDaysGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap:6px;"></div>
+        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed rgba(212,175,55,0.25); display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:0.82rem;">
+          <span>⏳ ضبط عمر يوم معيّن من البداية:</span>
+          <select id="adminElapsedDaySelect" style="padding:4px 8px; border-radius:8px; font-size:0.8rem;">
+            <option value="1">اليوم 1</option>
+            <option value="2">اليوم 2</option>
+            <option value="3">اليوم 3</option>
+            <option value="4">اليوم 4</option>
+            <option value="5">اليوم 5</option>
+          </select>
+          <span>مرّ عليه</span>
+          <input type="number" id="adminElapsedDaysInput" value="2" min="0" max="10" style="width:56px; padding:4px 8px; border-radius:8px; border:1px solid var(--gold-main); font-family:'Cairo',sans-serif; font-weight:700; text-align:center;">
+          <span>أيام</span>
+          <button type="button" class="btn" style="padding:4px 12px; font-size:0.78rem; background:var(--gold-main); color:#041f18;" onclick="setDayElapsedDays(document.getElementById('adminElapsedDaySelect').value, document.getElementById('adminElapsedDaysInput').value)">تطبيق العمر</button>
+        </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content: flex-start;">
         <button class="btn btn-gold" onclick="copyDailyPost(false)">📋 نسخ الأسئلة للقناة</button>
@@ -857,6 +871,19 @@
     }
   }
 
+  window.setDayElapsedDays = function(dayNum, elapsedDays) {
+    const d = parseInt(dayNum, 10);
+    const daysAgo = Math.max(0, parseInt(elapsedDays, 10) || 0);
+    const pastDate = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+    dayOpenedTimestamps[d] = pastDate.toISOString();
+    openDaysSet.add(d);
+    applyFiveDayExpiry();
+    renderAdminDaysGrid();
+    populateDayDropdown();
+    renderQuestions(selectedDay);
+    showToast(`⏱️ تم ضبط بداية اليوم ${d} منذ (${daysAgo}) أيام.`);
+  };
+
   async function initCloudData() {
     try {
       const settingsSnap = await getDoc(doc(db, "config", "competition"));
@@ -999,11 +1026,6 @@
       return;
     }
 
-    if (!isAdmin && currentUserAlreadyGradedDay) {
-      showToast("⛔ تم تصحيح إجاباتك لهذا اليوم واعتماد درجاتك ولا يمكن إعادة الإرسال أو تعديل الدرجات.");
-      return;
-    }
-
     if (!name) {
       showToast("⚠️ فضلاً اكتب اسمك أولاً قبل إرسال الإجابات!");
       document.getElementById("contestantName").focus();
@@ -1021,7 +1043,23 @@
 
     try {
       const userId = (handle || name).replace(/[^a-zA-Z0-9؀-ۿ]/g, "_");
-      await setDoc(doc(db, "submissions", `day_${selectedDay}_${userId}`), {
+      const subRef = doc(db, "submissions", `day_${selectedDay}_${userId}`);
+      const existingSubSnap = await getDoc(subRef);
+      const existingSub = existingSubSnap.exists() ? existingSubSnap.data() : null;
+
+      // لمن تم تصحيحه في اليوم 1 أو 2: لا يُمنح محاولة إضافية ولا يُسمح بتكرار الدرجات
+      if (!isAdmin && existingSub && existingSub.graded && (selectedDay === 1 || selectedDay === 2)) {
+        showToast("⛔ تم تصحيح إجاباتك في هذا اليوم واعتماد درجتك مسبقاً ولا يُسمح بإعادة التسجيل أو زيادة الدرجات.");
+        return;
+      }
+
+      // لمن تم تصحيحه في أي يوم آخر: يُقفل تعديل الإجابات والدرجات بعد التصحيح
+      if (!isAdmin && existingSub && existingSub.graded) {
+        showToast("⛔ تم تصحيح إجاباتك لهذا اليوم واعتماد درجاتك ولا يمكن إعادة الإرسال أو تعديل الدرجات.");
+        return;
+      }
+
+      await setDoc(subRef, {
         userId: userId,
         name: name,
         handle: handle,
@@ -1087,14 +1125,30 @@
 
       const lbRef = doc(db, "leaderboard", sub.userId);
       const lbSnap = await getDoc(lbRef);
-      const currentPoints = lbSnap.exists() ? (lbSnap.data().points || 0) : 0;
-      const currentDays = lbSnap.exists() ? (lbSnap.data().daysCount || 0) : 0;
+      const lbData = lbSnap.exists() ? lbSnap.data() : {};
+      const gradedDaysMap = (lbData.gradedDays && typeof lbData.gradedDays === "object") ? { ...lbData.gradedDays } : {};
+
+      // منع احتساب درجة مكررة لنفس اليوم في لوحة الشرف خاصة لليومين 1 و 2 وكل الأيام المصححة
+      if (gradedDaysMap[targetDay] !== undefined) {
+        await setDoc(doc(db, "submissions", subDoc.id), {
+          graded: true,
+          scoreAwarded: gradedDaysMap[targetDay],
+          breakdown: breakdown,
+          gradedAt: new Date().toISOString()
+        }, { merge: true });
+        continue;
+      }
+
+      const currentPoints = lbData.points || 0;
+      const currentDays = lbData.daysCount || 0;
+      gradedDaysMap[targetDay] = earnedPoints;
 
       await setDoc(lbRef, {
         name: sub.name,
         handle: sub.handle || "",
         points: currentPoints + earnedPoints,
         daysCount: currentDays + 1,
+        gradedDays: gradedDaysMap,
         lastActive: new Date().toISOString()
       }, { merge: true });
 
