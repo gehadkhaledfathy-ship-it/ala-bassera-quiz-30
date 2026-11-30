@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>المسابقة الكبرى على بصيرة</title>
+<title>المسابقة الكبرى (300 سؤال) | قناة على بصيرة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -576,6 +576,52 @@
     .ornate-title { font-size: 2.5rem; }
     .q-text { font-size: 1.38rem; }
   }
+
+  .option-item.opt-correct {
+    background: #e3f7ec !important;
+    border-color: #15803d !important;
+    color: #064e3b !important;
+    box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.22);
+  }
+  .option-item.opt-wrong {
+    background: #fde8ec !important;
+    border-color: #be123c !important;
+    color: #881337 !important;
+    box-shadow: 0 0 0 2px rgba(190, 18, 60, 0.2);
+  }
+  .result-feedback-box {
+    margin-top: 12px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+  .result-feedback-box.is-right {
+    background: #ecfdf5;
+    border-right: 4px solid #15803d;
+    color: #065f46;
+  }
+  .result-feedback-box.is-wrong {
+    background: #fff1f2;
+    border-right: 4px solid #be123c;
+    color: #9f1239;
+  }
+  .my-score-banner {
+    background: linear-gradient(135deg, #062c22 0%, #0b4636 100%);
+    color: #fff;
+    border: 2px solid var(--gold-main);
+    border-radius: 16px;
+    padding: 16px 22px;
+    margin-bottom: 18px;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    box-shadow: 0 8px 24px rgba(4, 31, 24, 0.16);
+  }
+  .my-score-banner.visible { display: flex; }
+
 </style>
 </head>
 <body>
@@ -700,6 +746,14 @@
       </div>
     </div>
 
+        <div class="my-score-banner" id="myScoreBanner">
+      <div>
+        <div style="font-size:0.85rem; color:var(--gold-light); font-weight:700;" id="myScoreSubLabel">نتيجة تصحيح اليوم</div>
+        <div style="font-family:'Amiri',serif; font-size:1.7rem; font-weight:700; color:var(--gold-bright);" id="myScoreMainText">0 نقطة</div>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;" id="myScoreStats"></div>
+    </div>
+
     <div class="day-header">
       <h2 id="dayTitle">أسئلة اليوم الأول (1 - 10)</h2>
       <p id="levelDescription" style="color: var(--text-muted); font-weight: 600;">اختر إجابتك ثم اضغط «إرسال إجاباتي للمسابقة» لتُسجّل في سحابة المسابقة</p>
@@ -761,8 +815,12 @@
   const auth = getAuth(app);
 
   let isAdmin = false;
-  let openDaysSet = new Set([1]);
+  let openDaysSet = new Set([1, 2, 3, 4, 5]);
+  let dayOpenedTimestamps = {};
+  let autoCloseDaysAfter = 5;
   let selectedDay = 1;
+  let currentUserGradedMap = {};
+  let currentUserAlreadyGradedDay = false;
   let currentLevelFilter = "all";
   let userSelections = {};
   let secretAnswersMap = {};
@@ -786,24 +844,54 @@
     document.getElementById("contestantHandle").value = localStorage.getItem("baseera_user_handle");
   }
 
+  function applyFiveDayExpiry() {
+    const fiveDaysMs = autoCloseDaysAfter * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    for (let d = 1; d <= 30; d++) {
+      if (openDaysSet.has(d) && dayOpenedTimestamps[d]) {
+        const openedMs = new Date(dayOpenedTimestamps[d]).getTime();
+        if (!Number.isNaN(openedMs) && (nowMs - openedMs) >= fiveDaysMs) {
+          openDaysSet.delete(d);
+        }
+      }
+    }
+  }
+
   async function initCloudData() {
     try {
       const settingsSnap = await getDoc(doc(db, "config", "competition"));
+      const nowIso = new Date().toISOString();
       if (settingsSnap.exists()) {
         const data = settingsSnap.data();
         if (Array.isArray(data.openDays)) {
           openDaysSet = new Set(data.openDays.map(Number));
         } else {
-          const maxD = data.unlockedDay || 1;
-          openDaysSet = new Set(Array.from({ length: maxD }, (_, i) => i + 1));
+          openDaysSet = new Set([1, 2, 3, 4, 5]);
         }
+        dayOpenedTimestamps = (data.dayOpenedTimestamps && typeof data.dayOpenedTimestamps === "object")
+          ? { ...data.dayOpenedTimestamps }
+          : {};
+        if (typeof data.autoCloseDaysAfter === "number" && data.autoCloseDaysAfter > 0) {
+          autoCloseDaysAfter = data.autoCloseDaysAfter;
+        }
+      } else {
+        openDaysSet = new Set([1, 2, 3, 4, 5]);
       }
+
+      openDaysSet.forEach(d => {
+        if (!dayOpenedTimestamps[d]) dayOpenedTimestamps[d] = nowIso;
+      });
+
+      applyFiveDayExpiry();
+
       const sortedOpen = Array.from(openDaysSet).sort((a, b) => a - b);
       selectedDay = sortedOpen.length > 0 ? sortedOpen[sortedOpen.length - 1] : 1;
       populateDayDropdown();
       renderAdminDaysGrid();
+      await loadUserSubmissionForDay(selectedDay);
       renderQuestions(selectedDay);
       loadLeaderboard();
+      checkMidnightAutoGrade();
     } catch (e) {
       console.warn("تأكد من تفعيل Firestore وقواعد الأمان:", e);
       populateDayDropdown();
@@ -822,7 +910,6 @@
   });
 
   async function fetchSecretAnswersForDay(day) {
-    if (!isAdmin) return;
     try {
       const ansSnap = await getDoc(doc(db, "secret_answers", `day_${day}`));
       if (ansSnap.exists() && ansSnap.data().answers && Object.keys(ansSnap.data().answers).length > 0) {
@@ -833,6 +920,74 @@
     } catch (err) {
       secretAnswersMap = { ...fallbackSecretAnswers };
     }
+    return secretAnswersMap;
+  }
+
+  function getCurrentUserId() {
+    const name = document.getElementById("contestantName").value.trim() || localStorage.getItem("baseera_user_name") || "";
+    const handle = document.getElementById("contestantHandle").value.trim() || localStorage.getItem("baseera_user_handle") || "";
+    const base = (handle || name).trim();
+    if (!base) return "";
+    return base.replace(/[^a-zA-Z0-9؀-ۿ]/g, "_");
+  }
+
+  async function loadUserSubmissionForDay(day) {
+    currentUserGradedMap = {};
+    currentUserAlreadyGradedDay = false;
+    const banner = document.getElementById("myScoreBanner");
+    if (banner) banner.classList.remove("visible");
+
+    const userId = getCurrentUserId();
+    if (!userId) return;
+
+    try {
+      const subSnap = await getDoc(doc(db, "submissions", `day_${day}_${userId}`));
+      if (!subSnap.exists()) return;
+      const sub = subSnap.data();
+      if (sub.answers && typeof sub.answers === "object") {
+        userSelections = { ...sub.answers };
+      }
+      if (sub.graded) {
+        currentUserAlreadyGradedDay = true;
+        await fetchSecretAnswersForDay(day);
+        const dayQs = allQuestions.filter(q => q.day === day);
+        let rightCnt = 0;
+        let wrongCnt = 0;
+        let earned = sub.scoreAwarded || 0;
+        let computedPoints = 0;
+
+        dayQs.forEach(qObj => {
+          const secret = secretAnswersMap[qObj.id] || fallbackSecretAnswers[qObj.id];
+          const chosen = sub.answers ? sub.answers[qObj.id] : undefined;
+          const isRight = chosen !== undefined && parseInt(chosen) === secret.ans;
+          if (isRight) {
+            rightCnt++;
+            computedPoints += LEVEL_META[qObj.level].points;
+          } else {
+            wrongCnt++;
+          }
+          currentUserGradedMap[qObj.id] = {
+            chosen: chosen !== undefined ? parseInt(chosen) : null,
+            correctIdx: secret.ans,
+            isRight: isRight,
+            info: secret.info || qObj.info
+          };
+        });
+
+        if (!sub.scoreAwarded && computedPoints > 0) earned = computedPoints;
+        if (banner) {
+          document.getElementById("myScoreSubLabel").textContent = `نتيجتك المعتمدة في اليوم ${day}`;
+          document.getElementById("myScoreMainText").textContent = `${earned} نقطة`;
+          document.getElementById("myScoreStats").innerHTML = `
+            <span style="background:#15803d; color:#fff; padding:6px 14px; border-radius:999px; font-weight:800; font-size:0.85rem;">✅ إجابات صحيحة: ${rightCnt}</span>
+            <span style="background:#be123c; color:#fff; padding:6px 14px; border-radius:999px; font-weight:800; font-size:0.85rem;">❌ إجابات خاطئة: ${wrongCnt}</span>
+          `;
+          banner.classList.add("visible");
+        }
+      }
+    } catch (e) {
+      // ignore if offline or rules restrict read
+    }
   }
 
   window.submitAnswersToCloud = async function() {
@@ -841,6 +996,11 @@
 
     if (!isAdmin && !openDaysSet.has(selectedDay)) {
       showToast("🔒 عذراً! هذا اليوم مغلق حالياً ولا يمكن إرسال إجابات له.");
+      return;
+    }
+
+    if (!isAdmin && currentUserAlreadyGradedDay) {
+      showToast("⛔ تم تصحيح إجاباتك لهذا اليوم واعتماد درجاتك ولا يمكن إعادة الإرسال أو تعديل الدرجات.");
       return;
     }
 
@@ -860,7 +1020,7 @@
     localStorage.setItem("baseera_user_handle", handle);
 
     try {
-      const userId = (handle || name).replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, "_");
+      const userId = (handle || name).replace(/[^a-zA-Z0-9؀-ۿ]/g, "_");
       await setDoc(doc(db, "submissions", `day_${selectedDay}_${userId}`), {
         userId: userId,
         name: name,
@@ -883,69 +1043,113 @@
         });
       }
 
-      showToast(`🎉 أحسنت يا ${name}! تم استلام إجاباتك في سحابة المسابقة بنجاح`);
+      showToast(`🎉 أحسنت يا ${name}! تم استلام إجاباتك وسيتم التصحيح تلقائياً الساعة 12:00 منتصف الليل`);
       loadLeaderboard();
     } catch (e) {
       showToast("❌ تعذر الإرسال: تأكد من تفعيل Firestore Rules.");
     }
   };
 
+  async function gradeSubmissionsForDayInternal(targetDay, silent = false) {
+    await fetchSecretAnswersForDay(targetDay);
+    const q = query(collection(db, "submissions"), where("day", "==", targetDay));
+    const snap = await getDocs(q);
+
+    if (snap.empty) {
+      if (!silent) showToast("لا توجد مشاركات مسجلة لهذا اليوم بعد.");
+      return 0;
+    }
+
+    let gradedCount = 0;
+    for (const subDoc of snap.docs) {
+      const sub = subDoc.data();
+      if (sub.graded) continue;
+
+      let earnedPoints = 0;
+      const userAns = sub.answers || {};
+      const dayQs = allQuestions.filter(item => item.day === targetDay);
+      const breakdown = {};
+
+      for (const qObj of dayQs) {
+        const secret = secretAnswersMap[qObj.id] || fallbackSecretAnswers[qObj.id];
+        const chosenRaw = userAns[qObj.id];
+        const chosenIdx = chosenRaw !== undefined ? parseInt(chosenRaw) : null;
+        const isCorrect = chosenIdx !== null && chosenIdx === secret.ans;
+        const pts = isCorrect ? LEVEL_META[qObj.level].points : 0;
+        earnedPoints += pts;
+        breakdown[qObj.id] = {
+          chosen: chosenIdx,
+          correct: secret.ans,
+          isCorrect: isCorrect,
+          points: pts
+        };
+      }
+
+      const lbRef = doc(db, "leaderboard", sub.userId);
+      const lbSnap = await getDoc(lbRef);
+      const currentPoints = lbSnap.exists() ? (lbSnap.data().points || 0) : 0;
+      const currentDays = lbSnap.exists() ? (lbSnap.data().daysCount || 0) : 0;
+
+      await setDoc(lbRef, {
+        name: sub.name,
+        handle: sub.handle || "",
+        points: currentPoints + earnedPoints,
+        daysCount: currentDays + 1,
+        lastActive: new Date().toISOString()
+      }, { merge: true });
+
+      await setDoc(doc(db, "submissions", subDoc.id), {
+        graded: true,
+        scoreAwarded: earnedPoints,
+        breakdown: breakdown,
+        gradedAt: new Date().toISOString()
+      }, { merge: true });
+      gradedCount++;
+    }
+
+    if (gradedCount > 0) {
+      loadLeaderboard();
+      if (targetDay === selectedDay) {
+        await loadUserSubmissionForDay(selectedDay);
+        renderQuestions(selectedDay);
+      }
+    }
+    return gradedCount;
+  }
+
   window.gradeDaySubmissions = async function() {
     if (!isAdmin) return;
     showToast("⏳ جاري تصحيح إجابات المتسابقين لليوم " + selectedDay + "...");
-    await fetchSecretAnswersForDay(selectedDay);
-
     try {
-      const q = query(collection(db, "submissions"), where("day", "==", selectedDay));
-      const snap = await getDocs(q);
-
-      if (snap.empty) {
-        showToast("لا توجد مشاركات مسجلة لهذا اليوم بعد.");
-        return;
+      const gradedCount = await gradeSubmissionsForDayInternal(selectedDay, false);
+      if (gradedCount > 0) {
+        showToast(`✅ تم تصحيح (${gradedCount}) مشاركة وتحديث لوحة الشرف بنجاح!`);
       }
-
-      let gradedCount = 0;
-      for (const subDoc of snap.docs) {
-        const sub = subDoc.data();
-        if (sub.graded) continue;
-
-        let earnedPoints = 0;
-        const userAns = sub.answers || {};
-
-        for (const [qIdStr, chosenIdx] of Object.entries(userAns)) {
-          const qId = parseInt(qIdStr);
-          const qObj = allQuestions.find(item => item.id === qId);
-          const secret = secretAnswersMap[qId] || fallbackSecretAnswers[qId];
-
-          if (qObj && secret && parseInt(chosenIdx) === secret.ans) {
-            earnedPoints += LEVEL_META[qObj.level].points;
-          }
-        }
-
-        const lbRef = doc(db, "leaderboard", sub.userId);
-        const lbSnap = await getDoc(lbRef);
-        const currentPoints = lbSnap.exists() ? (lbSnap.data().points || 0) : 0;
-        const currentDays = lbSnap.exists() ? (lbSnap.data().daysCount || 0) : 0;
-
-        await setDoc(lbRef, {
-          name: sub.name,
-          handle: sub.handle || "",
-          points: currentPoints + earnedPoints,
-          daysCount: currentDays + 1,
-          lastActive: new Date().toISOString()
-        }, { merge: true });
-
-        await setDoc(doc(db, "submissions", subDoc.id), { graded: true, scoreAwarded: earnedPoints }, { merge: true });
-        gradedCount++;
-      }
-
-      showToast(`✅ تم تصحيح (${gradedCount}) مشاركة وتحديث لوحة الشرف بنجاح!`);
-      loadLeaderboard();
     } catch (e) {
       console.error(e);
       showToast("❌ حدث خطأ أثناء التصحيح السحابي.");
     }
   };
+
+  async function checkMidnightAutoGrade() {
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const lastRunKey = localStorage.getItem("baseera_last_midnight_grade_date");
+    if (now.getHours() === 0 && lastRunKey !== todayKey) {
+      localStorage.setItem("baseera_last_midnight_grade_date", todayKey);
+      try {
+        let totalGraded = 0;
+        for (let d = 1; d <= 30; d++) {
+          totalGraded += await gradeSubmissionsForDayInternal(d, true);
+        }
+        if (totalGraded > 0) {
+          showToast(`🕛 تم التصحيح التلقائي الساعة 12:00 لعدد (${totalGraded}) مشاركة!`);
+        }
+      } catch (e) {
+        // ignore if rules block writes
+      }
+    }
+  }
 
   async function loadLeaderboard() {
     const listEl = document.getElementById("leaderboardList");
@@ -1027,10 +1231,16 @@
     if (!isAdmin) return;
     const sortedDays = Array.from(openDaysSet).sort((a, b) => a - b);
     const maxDay = sortedDays.length > 0 ? sortedDays[sortedDays.length - 1] : 0;
+    const nowIso = new Date().toISOString();
+    sortedDays.forEach(d => {
+      if (!dayOpenedTimestamps[d]) dayOpenedTimestamps[d] = nowIso;
+    });
     try {
       await setDoc(doc(db, "config", "competition"), {
         openDays: sortedDays,
-        unlockedDay: maxDay
+        unlockedDay: maxDay,
+        dayOpenedTimestamps: dayOpenedTimestamps,
+        autoCloseDaysAfter: autoCloseDaysAfter
       }, { merge: true });
       populateDayDropdown();
       renderQuestions(selectedDay);
@@ -1108,6 +1318,7 @@
     selectedDay = parseInt(day);
     userSelections = {};
     if (isAdmin) await fetchSecretAnswersForDay(selectedDay);
+    await loadUserSubmissionForDay(selectedDay);
 
     if (!isAdmin && !openDaysSet.has(selectedDay)) {
       const container = document.getElementById("questionsContainer");
@@ -1142,12 +1353,42 @@
     dayItems.forEach((item) => {
       const card = document.createElement("div");
       card.className = `q-card cat-${item.cat}`;
+      const gradedInfo = currentUserGradedMap[item.id];
 
-      const optionsHTML = item.options.map((opt, idx) => `
-        <div class="option-item" onclick="selectOption(this, ${item.id}, ${idx}, ${dayItems.length})">
-          <strong style="color:var(--emerald-main);">${letters[idx]})</strong> ${opt}
-        </div>
-      `).join("");
+      const optionsHTML = item.options.map((opt, idx) => {
+        let extraCls = "";
+        if (userSelections[item.id] === idx) extraCls += " selected";
+        if (gradedInfo) {
+          if (idx === gradedInfo.correctIdx) extraCls += " opt-correct";
+          else if (gradedInfo.chosen === idx && !gradedInfo.isRight) extraCls += " opt-wrong";
+        }
+        return `
+          <div class="option-item${extraCls}" onclick="selectOption(this, ${item.id}, ${idx}, ${dayItems.length})">
+            <strong style="color:var(--emerald-main);">${letters[idx]})</strong> ${opt}
+          </div>
+        `;
+      }).join("");
+
+      let contestantResultHTML = "";
+      if (gradedInfo) {
+        if (gradedInfo.isRight) {
+          contestantResultHTML = `
+            <div class="result-feedback-box is-right">
+              ✅ إجابتك صحيحة! (${letters[gradedInfo.correctIdx]}) ${item.options[gradedInfo.correctIdx]}
+            </div>
+          `;
+        } else {
+          const chosenText = gradedInfo.chosen !== null
+            ? `${letters[gradedInfo.chosen]}) ${item.options[gradedInfo.chosen]}`
+            : "لم تقم باختيار إجابة";
+          contestantResultHTML = `
+            <div class="result-feedback-box is-wrong">
+              ❌ إجابتك خاطئة (${chosenText}) — الصحيح هو: <strong>${letters[gradedInfo.correctIdx]}) ${item.options[gradedInfo.correctIdx]}</strong><br>
+              <span style="font-weight:600; font-size:0.84rem;">💡 ${gradedInfo.info}</span>
+            </div>
+          `;
+        }
+      }
 
       let adminHTML = "";
       if (isAdmin) {
@@ -1171,13 +1412,29 @@
         </div>
         <div class="q-text">${item.q}</div>
         <div class="options-list">${optionsHTML}</div>
+        ${contestantResultHTML}
         ${adminHTML}
       `;
       container.appendChild(card);
     });
+
+    const submitBtn = document.querySelector('button[onclick="submitAnswersToCloud()"]');
+    if (submitBtn) {
+      const lockedForUser = !isAdmin && currentUserAlreadyGradedDay;
+      submitBtn.disabled = lockedForUser;
+      submitBtn.style.opacity = lockedForUser ? "0.6" : "1";
+      submitBtn.style.cursor = lockedForUser ? "not-allowed" : "pointer";
+      submitBtn.textContent = lockedForUser
+        ? "✅ تم التصحيح واعتماد الدرجة"
+        : "🚀 إرسال إجاباتي للمسابقة";
+    }
   };
 
   window.selectOption = function(el, qId, optIdx, total) {
+    if (!isAdmin && currentUserAlreadyGradedDay) {
+      showToast("🔒 هذا اليوم تم تصحيحه لك ولا يمكن تغيير إجاباتك أو إعادة تسجيل الدرجات.");
+      return;
+    }
     el.parentElement.querySelectorAll(".option-item").forEach(s => s.classList.remove("selected"));
     el.classList.add("selected");
     userSelections[qId] = optIdx;
@@ -1261,6 +1518,9 @@
     const m = String(Math.floor((diff / 60000) % 60)).padStart(2, "0");
     const s = String(Math.floor((diff / 1000) % 60)).padStart(2, "0");
     document.getElementById("nextDropTimer").textContent = `${h}:${m}:${s}`;
+    if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() < 3) {
+      checkMidnightAutoGrade();
+    }
   }, 1000);
 
   initCloudData();
