@@ -596,6 +596,14 @@
   <div class="channel-badge">۞ المسابقة العامة الكبرى — 300 سؤال في 30 يوماً ۞</div>
   <h1 class="ornate-title">على بصيرة</h1>
   <p class="subtitle">«قُلْ هَٰذِهِ سَبِيلِي أَدْعُو إِلَى اللَّهِ عَلَىٰ بَصِيرَةٍ» — 3 مستويات متدرجة، ولوحة شرف تفاعلية للمتسابقين</p>
+  <div style="margin: 18px auto 0; max-width: 560px; background: rgba(4, 31, 24, 0.65); border: 1.5px solid var(--gold-main); border-radius: 16px; padding: 14px 20px; box-shadow: 0 8px 20px rgba(0,0,0,0.25);">
+    <div style="color: var(--gold-light); font-weight: 800; font-size: 1rem; margin-bottom: 8px;">
+      📢 برجاء دخول قناة المسابقة لمعرفة الإجابات الصحيحة وكل جديد
+    </div>
+    <a href="https://t.me/+oKcGxyOHxwI1MzA0" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: linear-gradient(135deg, #d4af37, #b58d1d); color: #041f18; font-weight: 800; font-size: 0.92rem; padding: 7px 18px; border-radius: 50px; text-decoration: none; direction: ltr; box-shadow: 0 4px 12px rgba(212, 175, 55, 0.35);">
+      https://t.me/+oKcGxyOHxwI1MzA0
+    </a>
+  </div>
 </header>
 
 <div class="stats-container">
@@ -629,13 +637,19 @@
       <strong>👑 لوحة تحكم المشرف السحابية (مشروع ala-bassera)</strong>
       <button class="btn btn-danger" style="padding:6px 14px; font-size:0.8rem;" onclick="logoutAdmin()">تسجيل خروج</button>
     </div>
-    <div class="admin-grid">
-      <div>
-        <label style="font-size:0.88rem;">اليوم المفتوح للجمهور:</label>
-        <input type="number" id="cloudMaxDayInput" min="1" max="30" value="1" style="width:70px; padding:6px; border-radius:8px; border:none; text-align:center; font-weight:800;">
-        <button class="btn btn-gold" style="padding:7px 14px;" onclick="updateCloudOpenDay()">تحديث ☁️</button>
+    <div class="admin-grid" style="flex-direction: column; align-items: stretch;">
+      <div style="background: rgba(0,0,0,0.22); padding: 14px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <span style="font-size:0.9rem; font-weight:800; color:var(--gold-bright);">🗓️ التحكم الفردي في الأيام (اضغط لفتح 🔓 أو قفل 🔒 كل يوم على حدة):</span>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn" style="padding:4px 10px; font-size:0.78rem; background:#156e56; color:#fff;" onclick="toggleAllDaysAdmin(true)">فتح الكل</button>
+            <button type="button" class="btn" style="padding:4px 10px; font-size:0.78rem; background:#8b2635; color:#fff;" onclick="toggleAllDaysAdmin(false)">قفل الكل (عدا 1)</button>
+            <button type="button" class="btn btn-gold" style="padding:5px 14px; font-size:0.82rem;" onclick="saveOpenDaysToCloud()">💾 حفظ حالة الأيام سحابياً ☁️</button>
+          </div>
+        </div>
+        <div id="adminDaysGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap:6px;"></div>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content: flex-start;">
         <button class="btn btn-gold" onclick="copyDailyPost(false)">📋 نسخ الأسئلة للقناة</button>
         <button class="btn btn-emerald" onclick="copyDailyPost(true)">✅ نسخ الأسئلة + الإجابات</button>
         <button class="btn" style="background:#f5d76e; color:#041f18;" onclick="gradeDaySubmissions()">⚖️ تصحيح إجابات اليوم واعتماد النقاط</button>
@@ -747,7 +761,7 @@
   const auth = getAuth(app);
 
   let isAdmin = false;
-  let cloudUnlockedDay = 1;
+  let openDaysSet = new Set([1]);
   let selectedDay = 1;
   let currentLevelFilter = "all";
   let userSelections = {};
@@ -776,16 +790,24 @@
     try {
       const settingsSnap = await getDoc(doc(db, "config", "competition"));
       if (settingsSnap.exists()) {
-        cloudUnlockedDay = settingsSnap.data().unlockedDay || 1;
-        document.getElementById("cloudMaxDayInput").value = cloudUnlockedDay;
+        const data = settingsSnap.data();
+        if (Array.isArray(data.openDays)) {
+          openDaysSet = new Set(data.openDays.map(Number));
+        } else {
+          const maxD = data.unlockedDay || 1;
+          openDaysSet = new Set(Array.from({ length: maxD }, (_, i) => i + 1));
+        }
       }
-      selectedDay = cloudUnlockedDay;
+      const sortedOpen = Array.from(openDaysSet).sort((a, b) => a - b);
+      selectedDay = sortedOpen.length > 0 ? sortedOpen[sortedOpen.length - 1] : 1;
       populateDayDropdown();
+      renderAdminDaysGrid();
       renderQuestions(selectedDay);
       loadLeaderboard();
     } catch (e) {
       console.warn("تأكد من تفعيل Firestore وقواعد الأمان:", e);
       populateDayDropdown();
+      renderAdminDaysGrid();
       renderQuestions(1);
     }
   }
@@ -816,6 +838,11 @@
   window.submitAnswersToCloud = async function() {
     const name = document.getElementById("contestantName").value.trim();
     const handle = document.getElementById("contestantHandle").value.trim();
+
+    if (!isAdmin && !openDaysSet.has(selectedDay)) {
+      showToast("🔒 عذراً! هذا اليوم مغلق حالياً ولا يمكن إرسال إجابات له.");
+      return;
+    }
 
     if (!name) {
       showToast("⚠️ فضلاً اكتب اسمك أولاً قبل إرسال الإجابات!");
@@ -952,15 +979,65 @@
     }
   }
 
-  window.updateCloudOpenDay = async function() {
-    if (!isAdmin) return;
-    const newDay = parseInt(document.getElementById("cloudMaxDayInput").value);
-    if (newDay < 1 || newDay > 30) return;
+  function renderAdminDaysGrid() {
+    const grid = document.getElementById("adminDaysGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    for (let d = 1; d <= 30; d++) {
+      const isOpen = openDaysSet.has(d);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.style.cssText = `
+        padding: 6px 4px;
+        border-radius: 8px;
+        border: 1.5px solid ${isOpen ? "#2ecc71" : "rgba(255,255,255,0.2)"};
+        background: ${isOpen ? "rgba(46, 204, 113, 0.25)" : "rgba(139, 38, 53, 0.35)"};
+        color: ${isOpen ? "#a3f7bf" : "#f5b7b1"};
+        font-family: 'Cairo', sans-serif;
+        font-weight: 800;
+        font-size: 0.78rem;
+        cursor: pointer;
+        transition: all 0.15s;
+      `;
+      btn.textContent = `${isOpen ? "🔓" : "🔒"} ${d}`;
+      btn.title = isOpen ? `اليوم ${d} مفتوح (اضغط لقفله)` : `اليوم ${d} مقفول (اضغط لفتحه)`;
+      btn.onclick = () => {
+        if (openDaysSet.has(d)) {
+          openDaysSet.delete(d);
+        } else {
+          openDaysSet.add(d);
+        }
+        renderAdminDaysGrid();
+      };
+      grid.appendChild(btn);
+    }
+  }
 
-    cloudUnlockedDay = newDay;
-    await setDoc(doc(db, "config", "competition"), { unlockedDay: newDay }, { merge: true });
-    populateDayDropdown();
-    showToast(`☁️ تم فتح المسابقة للجمهور حتى اليوم (${newDay})!`);
+  window.toggleAllDaysAdmin = function(openAll) {
+    if (!isAdmin) return;
+    if (openAll) {
+      openDaysSet = new Set(Array.from({ length: 30 }, (_, i) => i + 1));
+    } else {
+      openDaysSet = new Set([1]);
+    }
+    renderAdminDaysGrid();
+  };
+
+  window.saveOpenDaysToCloud = async function() {
+    if (!isAdmin) return;
+    const sortedDays = Array.from(openDaysSet).sort((a, b) => a - b);
+    const maxDay = sortedDays.length > 0 ? sortedDays[sortedDays.length - 1] : 0;
+    try {
+      await setDoc(doc(db, "config", "competition"), {
+        openDays: sortedDays,
+        unlockedDay: maxDay
+      }, { merge: true });
+      populateDayDropdown();
+      renderQuestions(selectedDay);
+      showToast(`☁️ تم حفظ حالة الأيام (${sortedDays.length} يوم مفتوح) بنجاح!`);
+    } catch (e) {
+      showToast("❌ تعذر حفظ حالة الأيام في السحابة.");
+    }
   };
 
   window.loginAdminFirebase = async function() {
@@ -982,7 +1059,10 @@
     await signOut(auth);
     isAdmin = false;
     secretAnswersMap = {};
-    if (selectedDay > cloudUnlockedDay) selectedDay = cloudUnlockedDay;
+    if (!openDaysSet.has(selectedDay)) {
+      const sortedOpen = Array.from(openDaysSet).sort((a, b) => a - b);
+      selectedDay = sortedOpen.length > 0 ? sortedOpen[sortedOpen.length - 1] : 1;
+    }
     updateAdminUI();
     renderQuestions(selectedDay);
     showToast("🔒 تم تسجيل الخروج وإخفاء الإجابات");
@@ -995,6 +1075,7 @@
       btn.textContent = "👑 المشرف (متصل)";
       btn.classList.add("logged-in");
       panel.classList.add("active");
+      renderAdminDaysGrid();
     } else {
       btn.textContent = "🔒 بوابة المشرف";
       btn.classList.remove("logged-in");
@@ -1006,23 +1087,39 @@
   function populateDayDropdown() {
     const select = document.getElementById("daySelect");
     select.innerHTML = "";
+    const sortedOpen = Array.from(openDaysSet).sort((a, b) => a - b);
     for (let d = 1; d <= 30; d++) {
       const opt = document.createElement("option");
       opt.value = d;
-      const locked = !isAdmin && d > cloudUnlockedDay;
+      const isClosedForPublic = !openDaysSet.has(d);
+      const locked = !isAdmin && isClosedForPublic;
       opt.disabled = locked;
-      opt.textContent = `اليوم ${d} (الأسئلة ${(d-1)*10 + 1} - ${d*10}) ${locked ? "🔒 قريباً" : ""}`;
+      const statusTag = isClosedForPublic ? "🔒 مغلق" : "🔓 مفتوح";
+      opt.textContent = `اليوم ${d} (الأسئلة ${(d-1)*10 + 1} - ${d*10}) [${statusTag}]`;
       select.appendChild(opt);
     }
     select.value = selectedDay;
-    document.getElementById("currentDayDisplay").textContent = `اليوم ${cloudUnlockedDay}`;
-    document.getElementById("unlockedCount").textContent = `${cloudUnlockedDay * 10} / 300`;
+    const latestOpen = sortedOpen.length > 0 ? sortedOpen[sortedOpen.length - 1] : "—";
+    document.getElementById("currentDayDisplay").textContent = sortedOpen.length > 0 ? `اليوم ${latestOpen}` : "مغلق مؤقتاً";
+    document.getElementById("unlockedCount").textContent = `${sortedOpen.length * 10} / 300`;
   }
 
   window.renderQuestions = async function(day) {
     selectedDay = parseInt(day);
     userSelections = {};
     if (isAdmin) await fetchSecretAnswersForDay(selectedDay);
+
+    if (!isAdmin && !openDaysSet.has(selectedDay)) {
+      const container = document.getElementById("questionsContainer");
+      document.getElementById("dayTitle").textContent = `اليوم ${selectedDay} — مغلق حالياً 🔒`;
+      document.getElementById("answeredCounterText").textContent = `أجبت على: 0 من 0`;
+      container.innerHTML = `<div class="q-card" style="text-align:center; padding:40px 20px; border: 2px solid var(--gold-main);">
+        <div style="font-size:2.5rem; margin-bottom:10px;">🔒</div>
+        <h3 style="color:var(--emerald-dark); margin-bottom:8px;">أسئلة اليوم (${selectedDay}) مغلقة حالياً من قِبل إدارة المسابقة</h3>
+        <p style="color:var(--text-muted); font-weight:700;">يرجى اختيار أحد الأيام المفتوحة من القائمة أعلاه للمشاركة.</p>
+      </div>`;
+      return;
+    }
 
     const catFilter = document.getElementById("categoryFilter")?.value || "all";
     const startIdx = (selectedDay - 1) * 10;
