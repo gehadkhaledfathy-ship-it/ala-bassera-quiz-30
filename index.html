@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>المسابقة الكبرى (300 سؤال) | قناة على بصيرة</title>
+<title>🔥 المسابقة الكبرى على بصيرة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -1013,7 +1013,26 @@
         }
       }
     } catch (e) {
-      // ignore if offline or rules restrict read
+      // في حال منع قراءة submissions لغير المشرف، نتحقق من لوحة الشرف لمعرفة هل تم تصحيح اليوم لهذا المتسابق
+      try {
+        const lbSnap = await getDoc(doc(db, "leaderboard", userId));
+        if (lbSnap.exists()) {
+          const lbData = lbSnap.data();
+          if (lbData.gradedDays && lbData.gradedDays[day] !== undefined) {
+            currentUserAlreadyGradedDay = true;
+            localStorage.setItem(`baseera_graded_${day}_${userId}`, "1");
+            const earned = lbData.gradedDays[day];
+            if (banner) {
+              document.getElementById("myScoreSubLabel").textContent = `نتيجتك المعتمدة في اليوم ${day}`;
+              document.getElementById("myScoreMainText").textContent = `${earned} نقطة`;
+              document.getElementById("myScoreStats").innerHTML = `
+                <span style="background:#15803d; color:#fff; padding:6px 14px; border-radius:999px; font-weight:800; font-size:0.85rem;">✅ تم اعتماد درجتك لهذا اليوم</span>
+              `;
+              banner.classList.add("visible");
+            }
+          }
+        }
+      } catch (lbErr) {}
     }
   }
 
@@ -1044,17 +1063,36 @@
     try {
       const userId = (handle || name).replace(/[^a-zA-Z0-9؀-ۿ]/g, "_");
       const subRef = doc(db, "submissions", `day_${selectedDay}_${userId}`);
-      const existingSubSnap = await getDoc(subRef);
-      const existingSub = existingSubSnap.exists() ? existingSubSnap.data() : null;
+      let existingSub = null;
+      try {
+        const existingSubSnap = await getDoc(subRef);
+        existingSub = existingSubSnap.exists() ? existingSubSnap.data() : null;
+      } catch (readErr) {
+        // قواعد الأمان تمنع قراءة submissions لغير المشرف (allow read: if request.auth != null)
+        // نتحقق محلياً ومن لوحة الشرف لمنع التكرار دون تعطيل الإرسال
+        existingSub = null;
+      }
+
+      const lbRef = doc(db, "leaderboard", userId);
+      let lbSnap = null;
+      try {
+        lbSnap = await getDoc(lbRef);
+      } catch (lbReadErr) {
+        lbSnap = null;
+      }
+      const lbExistingData = (lbSnap && lbSnap.exists()) ? lbSnap.data() : null;
+      const alreadyGradedInLb = !!(lbExistingData && lbExistingData.gradedDays && lbExistingData.gradedDays[selectedDay] !== undefined);
+      const localGradedKey = `baseera_graded_${selectedDay}_${userId}`;
+      const alreadyGradedLocally = localStorage.getItem(localGradedKey) === "1" || currentUserAlreadyGradedDay;
 
       // لمن تم تصحيحه في اليوم 1 أو 2: لا يُمنح محاولة إضافية ولا يُسمح بتكرار الدرجات
-      if (!isAdmin && existingSub && existingSub.graded && (selectedDay === 1 || selectedDay === 2)) {
+      if (!isAdmin && ((existingSub && existingSub.graded) || alreadyGradedInLb || alreadyGradedLocally) && (selectedDay === 1 || selectedDay === 2)) {
         showToast("⛔ تم تصحيح إجاباتك في هذا اليوم واعتماد درجتك مسبقاً ولا يُسمح بإعادة التسجيل أو زيادة الدرجات.");
         return;
       }
 
       // لمن تم تصحيحه في أي يوم آخر: يُقفل تعديل الإجابات والدرجات بعد التصحيح
-      if (!isAdmin && existingSub && existingSub.graded) {
+      if (!isAdmin && ((existingSub && existingSub.graded) || alreadyGradedInLb || alreadyGradedLocally)) {
         showToast("⛔ تم تصحيح إجاباتك لهذا اليوم واعتماد درجاتك ولا يمكن إعادة الإرسال أو تعديل الدرجات.");
         return;
       }
@@ -1069,9 +1107,7 @@
         submittedAt: new Date().toISOString()
       });
 
-      const lbRef = doc(db, "leaderboard", userId);
-      const lbSnap = await getDoc(lbRef);
-      if (!lbSnap.exists()) {
+      if (!lbSnap || !lbSnap.exists()) {
         await setDoc(lbRef, {
           name: name,
           handle: handle,
