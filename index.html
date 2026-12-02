@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🔥 المسابقة الكبرى على بصيرة</title>
+<title>🔥المسابقة الكبرى على بصيرة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -675,6 +675,7 @@
   <div class="main-nav-tabs">
     <button class="nav-tab active" id="tabQuiz" onclick="switchMainTab('quiz')">📜 أسئلة المسابقة</button>
     <button class="nav-tab" id="tabLeaderboard" onclick="switchMainTab('leaderboard')">🏆 لوحة شرف المتسابقين</button>
+    <button class="nav-tab" id="tabGuide" onclick="switchMainTab('guide')">🧭 دليل البداية السريع</button>
   </div>
 
   <!-- لوحة تحكم المشرف السحابية -->
@@ -785,6 +786,51 @@
       </div>
       <div id="leaderboardList">
         <p style="text-align:center; color:var(--text-muted);">جاري تحميل ترتيب المتسابقين...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- قسم دليل البداية السريع -->
+  <div id="guideSection" style="display:none;">
+    <div class="leaderboard-card" style="border-top: 5px solid var(--gold-main);">
+      <div style="text-align:center; margin-bottom:22px;">
+        <h2 style="font-family:'Aref Ruqaa', serif; font-size:2.3rem; color:var(--emerald-dark);">🧭 أهلاً بك! كيف تشارك في 4 خطوات سريعة؟</h2>
+        <p style="color:var(--text-muted); font-weight:700;">دليل مبسّط للمتسابق الجديد لفهم نظام المسابقة والتصحيح والنقاط</p>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:22px;">
+        <div style="background:var(--cream-bg); border:1.5px solid var(--border-ornate); border-right:5px solid var(--emerald-main); border-radius:14px; padding:16px;">
+          <div style="font-size:1.3rem; font-weight:900; color:var(--emerald-main); margin-bottom:6px;">1️⃣ سجّل اسمك أولاً</div>
+          <p style="font-size:0.9rem; font-weight:600; color:var(--text-dark); line-height:1.6;">اكتب <strong>اسمك أو لقبك</strong> (ومعرّفك اختيارياً) في الخانة أعلى الأسئلة؛ التزم بنفس الاسم كل يوم حتى تُجمع نقاطك في حساب واحد.</p>
+        </div>
+
+        <div style="background:var(--cream-bg); border:1.5px solid var(--border-ornate); border-right:5px solid var(--gold-main); border-radius:14px; padding:16px;">
+          <div style="font-size:1.3rem; font-weight:900; color:#945806; margin-bottom:6px;">2️⃣ اختر اليوم وأجب</div>
+          <p style="font-size:0.9rem; font-weight:600; color:var(--text-dark); line-height:1.6;">حدّد <strong>اليوم المفتوح</strong> من القائمة (10 أسئلة يومياً)، واختر الإجابة الصحيحة لكل سؤال، ويمكنك التصفية حسب المستوى أو المحور.</p>
+        </div>
+
+        <div style="background:var(--cream-bg); border:1.5px solid var(--border-ornate); border-right:5px solid #156e56; border-radius:14px; padding:16px;">
+          <div style="font-size:1.3rem; font-weight:900; color:#156e56; margin-bottom:6px;">3️⃣ اضغط إرسال إجاباتي</div>
+          <p style="font-size:0.9rem; font-weight:600; color:var(--text-dark); line-height:1.6;">بعد اختيار إجاباتك اضغط زر <strong>«🚀 إرسال إجاباتي للمسابقة»</strong> لحفظ مشاركتك في السحابة قبل انتهاء اليوم.</p>
+        </div>
+
+        <div style="background:var(--cream-bg); border:1.5px solid var(--border-ornate); border-right:5px solid #7d1931; border-radius:14px; padding:16px;">
+          <div style="font-size:1.3rem; font-weight:900; color:#7d1931; margin-bottom:6px;">4️⃣ التصحيح ولوحة الشرف</div>
+          <p style="font-size:0.9rem; font-weight:600; color:var(--text-dark); line-height:1.6;">يتم التصحيح تلقائياً <strong>الساعة 12:00 منتصف الليل</strong> وتُضاف نقاطك إلى <strong>لوحة الشرف</strong> وتظهر لك نتيجتك وتفاصيل الصح والخطأ.</p>
+        </div>
+      </div>
+
+      <div style="background: linear-gradient(135deg, #062c22, #0b4636); color:#fff; border:1.5px solid var(--gold-main); border-radius:16px; padding:18px 20px; margin-bottom:18px;">
+        <h3 style="color:var(--gold-bright); font-size:1.15rem; margin-bottom:10px;">⭐ نظام النقاط والمواعيد باختصار:</h3>
+        <ul style="list-style:none; display:grid; gap:8px; font-size:0.92rem; font-weight:600;">
+          <li>🟢 <strong>المستوى الميسّر:</strong> 10 نقاط للسؤال &nbsp;|&nbsp; 🟡 <strong>المستوى المتوسط:</strong> 20 نقطة &nbsp;|&nbsp; 🔴 <strong>المستوى المتعمّق:</strong> 30 نقطة.</li>
+          <li>🕛 <strong>موعد الأسئلة الجديدة:</strong> يُفتح اليوم الجديد تلقائياً عند تصفير العدّاد الساعة <strong>12:00 منتصف الليل</strong>.</li>
+          <li>🔒 <strong>تنبيه مهم:</strong> بعد تصحيح إجابات اليوم واعتماد الدرجة، يُغلق التعديل على ذلك اليوم لضمان العدالة بين الجميع.</li>
+        </ul>
+      </div>
+
+      <div style="text-align:center;">
+        <button class="btn btn-gold" style="font-size:1rem; padding:12px 28px;" onclick="switchMainTab('quiz')">🚀 ابدأ الإجابة الآن</button>
       </div>
     </div>
   </div>
@@ -1541,8 +1587,10 @@
   window.switchMainTab = function(tab) {
     document.getElementById("tabQuiz").classList.toggle("active", tab === "quiz");
     document.getElementById("tabLeaderboard").classList.toggle("active", tab === "leaderboard");
+    document.getElementById("tabGuide").classList.toggle("active", tab === "guide");
     document.getElementById("quizSection").style.display = tab === "quiz" ? "block" : "none";
     document.getElementById("leaderboardSection").style.display = tab === "leaderboard" ? "block" : "none";
+    document.getElementById("guideSection").style.display = tab === "guide" ? "block" : "none";
     if (tab === "leaderboard") loadLeaderboard();
   };
 
@@ -1600,15 +1648,59 @@
 
   document.getElementById("daySelect").addEventListener("change", (e) => renderQuestions(e.target.value));
 
+  let lastMidnightUnlockDate = "";
+
+  async function unlockNextDayAtMidnight(now) {
+    const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    if (lastMidnightUnlockDate === dateKey) return;
+    lastMidnightUnlockDate = dateKey;
+
+    let nextDay = null;
+    for (let d = 1; d <= 30; d++) {
+      if (!openDaysSet.has(d)) {
+        nextDay = d;
+        break;
+      }
+    }
+    if (!nextDay) return;
+
+    openDaysSet.add(nextDay);
+    if (!dayOpenedTimestamps[nextDay]) {
+      dayOpenedTimestamps[nextDay] = now.toISOString();
+    }
+
+    const sortedDays = Array.from(openDaysSet).sort((a, b) => a - b);
+    const maxDay = sortedDays.length > 0 ? sortedDays[sortedDays.length - 1] : nextDay;
+
+    try {
+      await setDoc(doc(db, "config", "competition"), {
+        openDays: sortedDays,
+        unlockedDay: maxDay,
+        dayOpenedTimestamps: dayOpenedTimestamps,
+        autoCloseDaysAfter: autoCloseDaysAfter
+      }, { merge: true });
+    } catch (e) {
+      // في حال كانت قواعد Firestore تسمح بتعديل config للمشرف فقط، يظل اليوم مفتوحاً في الواجهة للمتصفح الحالي
+    }
+
+    selectedDay = nextDay;
+    populateDayDropdown();
+    if (isAdmin) renderAdminDaysGrid();
+    await loadUserSubmissionForDay(selectedDay);
+    renderQuestions(selectedDay);
+    showToast(`🕛 انتهى التوقيت! تم فتح أسئلة اليوم (${nextDay}) تلقائياً.`);
+  }
+
   setInterval(() => {
     const now = new Date();
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const diff = tomorrow - now;
+    const diff = Math.max(0, tomorrow - now);
     const h = String(Math.floor(diff / 3600000)).padStart(2, "0");
     const m = String(Math.floor((diff / 60000) % 60)).padStart(2, "0");
     const s = String(Math.floor((diff / 1000) % 60)).padStart(2, "0");
     document.getElementById("nextDropTimer").textContent = `${h}:${m}:${s}`;
     if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() < 3) {
+      unlockNextDayAtMidnight(now);
       checkMidnightAutoGrade();
     }
   }, 1000);
