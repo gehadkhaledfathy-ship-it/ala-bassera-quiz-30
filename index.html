@@ -955,7 +955,7 @@
         if (!dayOpenedTimestamps[d]) dayOpenedTimestamps[d] = nowIso;
       });
 
-      applyFiveDayExpiry();
+      await syncScheduledDaysUpToNow(new Date(), true);
 
       const sortedOpen = Array.from(openDaysSet).sort((a, b) => a - b);
       selectedDay = sortedOpen.length > 0 ? sortedOpen[sortedOpen.length - 1] : 1;
@@ -1648,47 +1648,93 @@
 
   document.getElementById("daySelect").addEventListener("change", (e) => renderQuestions(e.target.value));
 
-  let lastMidnightUnlockDate = "";
+  let lastAutoProcessedDate = "";
 
-  async function unlockNextDayAtMidnight(now) {
-    const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    if (lastMidnightUnlockDate === dateKey) return;
-    lastMidnightUnlockDate = dateKey;
+  function getTodayDateKey(dateObj = new Date()) {
+    return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}-${String(dateObj.getDate()).padStart(2, "0")}`;
+  }
 
-    let nextDay = null;
-    for (let d = 1; d <= 30; d++) {
-      if (!openDaysSet.has(d)) {
-        nextDay = d;
-        break;
+  function getMidnightTimestampForDateKey(dateKey) {
+    const parts = dateKey.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return new Date().toISOString();
+    return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0).toISOString();
+  }
+
+  async function syncScheduledDaysUpToNow(now = new Date(), notifyIfOpened = false) {
+    const todayKey = getTodayDateKey(now);
+    const lastSeenDateKey = localStorage.getItem("baseera_last_seen_date_key") || todayKey;
+    localStorage.setItem("baseera_last_seen_date_key", todayKey);
+
+    let openedAnyDay = false;
+    let latestOpenedDay = null;
+
+    // إذا دخل المستخدم في يوم جديد بعد 12:00 منتصف الليل ولم يكن أحد فاتحاً الساعة 12:00 بالضبط،
+    // نفتح اليوم التالي تلقائياً ونسجل وقت فتحه عند 12:00 منتصف الليل الخاصة بيومه (ولن يُقفل إلا بعد 5 أيام أو بقفل المشرف)
+    if (lastSeenDateKey !== todayKey || (now.getHours() === 0 && now.getMinutes() === 0)) {
+      if (lastAutoProcessedDate !== todayKey) {
+        lastAutoProcessedDate = todayKey;
+
+        // حساب عدد الأيام التقويمية المنقضية منذ آخر يوم تم تسجيل فتحه أو منذ آخر دخول
+        let daysToUnlock = 1;
+        if (lastSeenDateKey !== todayKey) {
+          const prevParts = lastSeenDateKey.split("-").map(Number);
+          const prevMidnight = new Date(prevParts[0], prevParts[1] - 1, prevParts[2]).getTime();
+          const currMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+          const diffDays = Math.round((currMidnight - prevMidnight) / 86400000);
+          if (diffDays > 1) daysToUnlock = diffDays;
+        }
+
+        for (let step = 0; step < daysToUnlock; step++) {
+          let nextDay = null;
+          for (let d = 1; d <= 30; d++) {
+            if (!openDaysSet.has(d)) {
+              nextDay = d;
+              break;
+            }
+          }
+          if (!nextDay) break;
+
+          openDaysSet.add(nextDay);
+          if (!dayOpenedTimestamps[nextDay]) {
+            const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (daysToUnlock - 1 - step));
+            dayOpenedTimestamps[nextDay] = getMidnightTimestampForDateKey(getTodayDateKey(targetDate));
+          }
+          openedAnyDay = true;
+          latestOpenedDay = nextDay;
+        }
       }
     }
-    if (!nextDay) return;
 
-    openDaysSet.add(nextDay);
-    if (!dayOpenedTimestamps[nextDay]) {
-      dayOpenedTimestamps[nextDay] = now.toISOString();
+    // تطبيق قاعدة الإغلاق التلقائي بعد 5 أيام فقط (autoCloseDaysAfter) ما لم يقفله المشرف يدوياً
+    applyFiveDayExpiry();
+
+    if (openedAnyDay) {
+      const sortedDays = Array.from(openDaysSet).sort((a, b) => a - b);
+      const maxDay = sortedDays.length > 0 ? sortedDays[sortedDays.length - 1] : latestOpenedDay;
+
+      try {
+        await setDoc(doc(db, "config", "competition"), {
+          openDays: sortedDays,
+          unlockedDay: maxDay,
+          dayOpenedTimestamps: dayOpenedTimestamps,
+          autoCloseDaysAfter: autoCloseDaysAfter
+        }, { merge: true });
+      } catch (e) {
+        // يظل مفتوحاً في الواجهة حتى لو قيّدت قواعد Firestore الكتابة لغير المشرف
+      }
+
+      if (latestOpenedDay && openDaysSet.has(latestOpenedDay)) {
+        selectedDay = latestOpenedDay;
+      }
+      populateDayDropdown();
+      if (isAdmin) renderAdminDaysGrid();
+      await loadUserSubmissionForDay(selectedDay);
+      renderQuestions(selectedDay);
+
+      if (notifyIfOpened && latestOpenedDay) {
+        showToast(`🕛 تم فتح أسئلة اليوم (${latestOpenedDay}) تلقائياً وتبقى مفتوحة لمدة ${autoCloseDaysAfter} أيام.`);
+      }
     }
-
-    const sortedDays = Array.from(openDaysSet).sort((a, b) => a - b);
-    const maxDay = sortedDays.length > 0 ? sortedDays[sortedDays.length - 1] : nextDay;
-
-    try {
-      await setDoc(doc(db, "config", "competition"), {
-        openDays: sortedDays,
-        unlockedDay: maxDay,
-        dayOpenedTimestamps: dayOpenedTimestamps,
-        autoCloseDaysAfter: autoCloseDaysAfter
-      }, { merge: true });
-    } catch (e) {
-      // في حال كانت قواعد Firestore تسمح بتعديل config للمشرف فقط، يظل اليوم مفتوحاً في الواجهة للمتصفح الحالي
-    }
-
-    selectedDay = nextDay;
-    populateDayDropdown();
-    if (isAdmin) renderAdminDaysGrid();
-    await loadUserSubmissionForDay(selectedDay);
-    renderQuestions(selectedDay);
-    showToast(`🕛 انتهى التوقيت! تم فتح أسئلة اليوم (${nextDay}) تلقائياً.`);
   }
 
   setInterval(() => {
@@ -1698,9 +1744,10 @@
     const h = String(Math.floor(diff / 3600000)).padStart(2, "0");
     const m = String(Math.floor((diff / 60000) % 60)).padStart(2, "0");
     const s = String(Math.floor((diff / 1000) % 60)).padStart(2, "0");
-    document.getElementById("nextDropTimer").textContent = `${h}:${m}:${s}`;
-    if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() < 3) {
-      unlockNextDayAtMidnight(now);
+    const timerEl = document.getElementById("nextDropTimer");
+    if (timerEl) timerEl.textContent = `${h}:${m}:${s}`;
+    if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() < 5) {
+      syncScheduledDaysUpToNow(now, true);
       checkMidnightAutoGrade();
     }
   }, 1000);
