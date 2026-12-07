@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🔥المسابقة الكبرى على بصيرة</title>
+<title>المسابقة الكبرى (300 سؤال) | قناة على بصيرة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -945,6 +945,38 @@
         <input type="text" id="adminNewQInfo" placeholder="شرح أو فائدة السؤال (اختياري)..." style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid rgba(212,175,55,0.35); font-family:'Cairo',sans-serif; font-size:0.82rem; margin-bottom:10px; color:#041f18;">
         <button type="button" class="btn btn-gold" onclick="addAdminQuestionToDay()">➕ إضافة السؤال لليوم المحدد</button>
       </div>
+      <div style="background: rgba(0,0,0,0.22); padding: 14px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <span style="font-size:0.9rem; font-weight:800; color:var(--gold-bright);">⚖️ إدارة نقاط المتسابقين والمشرف (مكافأة / سحب / تعديل):</span>
+          <button type="button" class="btn" style="padding:4px 12px; font-size:0.78rem; background:rgba(212,175,55,0.2); color:var(--gold-bright); border:1px solid var(--gold-main);" onclick="loadContestantsForAdmin()">🔄 تحديث قائمة المتسابقين</button>
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap:8px; margin-bottom:10px;">
+          <div>
+            <label style="display:block; font-size:0.78rem; margin-bottom:3px;">اختر المتسابق (أو حساب المشرف):</label>
+            <select id="adminTargetContestantSelect" style="width:100%; padding:7px 10px; border-radius:8px; font-size:0.82rem;" onchange="onAdminTargetSelectChange()">
+              <option value="">-- اختر من المتسابقين --</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:0.78rem; margin-bottom:3px;">أو أدخل اسم / لقب / معرّف يدوياً:</label>
+            <input type="text" id="adminTargetManualInput" placeholder="اسم المتسابق أو المشرف..." style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid rgba(212,175,55,0.35); font-family:'Cairo',sans-serif; font-size:0.82rem; color:#041f18;">
+          </div>
+          <div>
+            <label style="display:block; font-size:0.78rem; margin-bottom:3px;">عدد النقاط:</label>
+            <input type="number" id="adminPointsDeltaInput" min="1" step="1" value="10" style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid rgba(212,175,55,0.35); font-family:'Cairo',sans-serif; font-size:0.84rem; font-weight:800; color:#041f18;">
+          </div>
+          <div>
+            <label style="display:block; font-size:0.78rem; margin-bottom:3px;">السبب / الملاحظة (اختياري):</label>
+            <input type="text" id="adminPointsReasonInput" placeholder="مكافأة تميز أو خصم مخالفة..." style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid rgba(212,175,55,0.35); font-family:'Cairo',sans-serif; font-size:0.82rem; color:#041f18;">
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn" style="background:#15803d; color:#fff;" onclick="adjustContestantPoints('reward')">🎁 مكافأة / إضافة نقاط (+)</button>
+          <button type="button" class="btn btn-danger" onclick="adjustContestantPoints('punish')">⛔ عقوبة / سحب نقاط (-)</button>
+          <button type="button" class="btn btn-gold" onclick="adjustContestantPoints('set')">✏️ تعيين الرصيد مباشرة (=)</button>
+        </div>
+      </div>
+
       <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content: flex-start;">
         <button class="btn btn-gold" onclick="copyDailyPost(false)">📋 نسخ الأسئلة للقناة</button>
         <button class="btn btn-emerald" onclick="copyDailyPost(true)">✅ نسخ الأسئلة + الإجابات</button>
@@ -958,8 +990,16 @@
   <div id="quizSection">
     <div class="contestant-box">
       <div class="contestant-inputs">
-        <input type="text" id="contestantName" class="input-field" placeholder="اكتب اسمك أو لقبك في القناة...">
-        <input type="text" id="contestantHandle" class="input-field" placeholder="معرّف تيليغرام / واتساب (اختياري)">
+        <input type="text" id="contestantName" class="input-field" placeholder="اكتب اسمك أو لقبك في القناة..." oninput="refreshContestantPointsCard()">
+        <input type="text" id="contestantHandle" class="input-field" placeholder="اللقب أو معرّف تيليغرام / واتساب (اختياري)" oninput="refreshContestantPointsCard()">
+      </div>
+      <div id="contestantPointsCard" style="background: linear-gradient(135deg, #062c22, #0b4636); color: #fff; border: 1.5px solid var(--gold-main); border-radius: 14px; padding: 10px 18px; display: flex; align-items: center; gap: 12px; box-shadow: 0 4px 14px rgba(6,44,34,0.14); flex-wrap: wrap;">
+        <span style="font-size: 1.35rem;">🏅</span>
+        <div>
+          <div style="font-size: 0.74rem; color: var(--gold-light); font-weight: 700;">رصيد نقاطك الحالي</div>
+          <div id="contestantTotalPointsValue" style="font-family: 'Amiri', serif; font-size: 1.55rem; font-weight: 700; color: var(--gold-bright); line-height: 1.1;">0 نقطة</div>
+        </div>
+        <div id="contestantAdjustmentNotice" style="display:none; padding: 6px 12px; border-radius: 10px; font-size: 0.8rem; font-weight: 800; line-height: 1.35;"></div>
       </div>
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <button class="btn btn-gold" onclick="submitAnswersToCloud()">🚀 إرسال إجاباتي للمسابقة</button>
@@ -1286,6 +1326,7 @@
       await loadUserSubmissionForDay(selectedDay);
       renderQuestions(selectedDay);
       loadLeaderboard();
+      refreshContestantPointsCard();
       checkMidnightAutoGrade();
     } catch (e) {
       console.warn("تأكد من تفعيل Firestore وقواعد الأمان:", e);
@@ -1612,6 +1653,216 @@
     }
   }
 
+
+  let leaderboardCacheById = {};
+
+  function renderAdjustmentNoticeForData(data) {
+    const noticeEl = document.getElementById("contestantAdjustmentNotice");
+    if (!noticeEl) return;
+    const adj = data && data.lastPointAdjustment;
+    if (!adj || !adj.mode || adj.mode === "set") {
+      noticeEl.style.display = "none";
+      noticeEl.innerHTML = "";
+      return;
+    }
+    const amt = Number(adj.amount || 0);
+    const reasonText = adj.reason ? ` — السبب: ${adj.reason}` : "";
+    if (adj.mode === "reward") {
+      noticeEl.style.display = "block";
+      noticeEl.style.background = "rgba(21, 128, 61, 0.92)";
+      noticeEl.style.border = "1px solid #86efac";
+      noticeEl.style.color = "#ffffff";
+      noticeEl.innerHTML = `🎁 تمت مكافأتك بـ (+${amt} نقطة)${reasonText}`;
+    } else if (adj.mode === "punish") {
+      noticeEl.style.display = "block";
+      noticeEl.style.background = "rgba(190, 18, 60, 0.94)";
+      noticeEl.style.border = "1px solid #fda4af";
+      noticeEl.style.color = "#ffffff";
+      noticeEl.innerHTML = `⛔ تم سحب (-${amt} نقطة) كعقوبة${reasonText}`;
+    } else {
+      noticeEl.style.display = "none";
+    }
+  }
+
+  window.refreshContestantPointsCard = async function() {
+    const valEl = document.getElementById("contestantTotalPointsValue");
+    const noticeEl = document.getElementById("contestantAdjustmentNotice");
+    if (!valEl) return;
+    const nameInput = (document.getElementById("contestantName")?.value || "").trim();
+    const handleInput = (document.getElementById("contestantHandle")?.value || "").trim();
+    const uid = getCurrentUserId();
+
+    if (!uid && !nameInput && !handleInput) {
+      valEl.textContent = "0 نقطة";
+      if (noticeEl) noticeEl.style.display = "none";
+      return;
+    }
+
+    if (uid && leaderboardCacheById[uid] !== undefined) {
+      valEl.textContent = `${Number(leaderboardCacheById[uid].points || 0)} نقطة`;
+      renderAdjustmentNoticeForData(leaderboardCacheById[uid]);
+    }
+
+    if (!uid) {
+      valEl.textContent = "0 نقطة";
+      if (noticeEl) noticeEl.style.display = "none";
+      return;
+    }
+
+    try {
+      const snap = await getDoc(doc(db, "leaderboard", uid));
+      if (snap.exists()) {
+        const userData = snap.data();
+        const pts = Number(userData.points || 0);
+        leaderboardCacheById[uid] = userData;
+        valEl.textContent = `${pts} نقطة`;
+        renderAdjustmentNoticeForData(userData);
+      } else {
+        valEl.textContent = "0 نقطة";
+        if (noticeEl) noticeEl.style.display = "none";
+      }
+    } catch (e) {
+      if (leaderboardCacheById[uid] !== undefined) {
+        valEl.textContent = `${Number(leaderboardCacheById[uid].points || 0)} نقطة`;
+        renderAdjustmentNoticeForData(leaderboardCacheById[uid]);
+      } else {
+        valEl.textContent = "0 نقطة";
+        if (noticeEl) noticeEl.style.display = "none";
+      }
+    }
+  };
+
+  window.loadContestantsForAdmin = async function() {
+    const sel = document.getElementById("adminTargetContestantSelect");
+    if (!sel) return;
+    try {
+      const snap = await getDocs(query(collection(db, "leaderboard"), limit(100)));
+      const prevVal = sel.value;
+      const adminUid = (auth.currentUser?.email || "admin_supervisor").replace(/[^a-zA-Z0-9؀-ۿ]/g, "_");
+      let optionsHtml = `<option value="">-- اختر من المتسابقين --</option>`;
+      optionsHtml += `<option value="__ADMIN_SELF__">👑 حساب المشرف (${auth.currentUser?.email || "المشرف"})</option>`;
+
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        leaderboardCacheById[docSnap.id] = d;
+        if (docSnap.id !== adminUid) {
+          const labelTitle = d.handle ? ` • ${d.handle}` : "";
+          optionsHtml += `<option value="${docSnap.id}">${d.name || docSnap.id}${labelTitle} (${Number(d.points || 0)} نقطة)</option>`;
+        }
+      });
+
+      sel.innerHTML = optionsHtml;
+      if (prevVal) sel.value = prevVal;
+    } catch (e) {
+      console.warn("تعذر تحميل قائمة المتسابقين للمشرف:", e);
+    }
+  };
+
+  window.onAdminTargetSelectChange = function() {
+    const sel = document.getElementById("adminTargetContestantSelect");
+    const manualInp = document.getElementById("adminTargetManualInput");
+    if (!sel || !manualInp) return;
+    if (sel.value === "__ADMIN_SELF__") {
+      manualInp.value = auth.currentUser?.email || "المشرف";
+    } else if (sel.value && leaderboardCacheById[sel.value]) {
+      const d = leaderboardCacheById[sel.value];
+      manualInp.value = d.name || sel.value;
+    }
+  };
+
+  window.adjustContestantPoints = async function(mode) {
+    if (!isAdmin) {
+      showToast("🔒 هذه الميزة متاحة للمشرف فقط.");
+      return;
+    }
+    const selVal = (document.getElementById("adminTargetContestantSelect")?.value || "").trim();
+    const manualVal = (document.getElementById("adminTargetManualInput")?.value || "").trim();
+    const rawPts = parseInt(document.getElementById("adminPointsDeltaInput")?.value || "0", 10);
+    const reason = (document.getElementById("adminPointsReasonInput")?.value || "").trim();
+
+    if (Number.isNaN(rawPts) || rawPts < 0) {
+      showToast("⚠️ أدخل عدداً صحيحاً موجباً للنقاط.");
+      return;
+    }
+
+    let targetId = "";
+    let targetName = "";
+    let targetHandle = "";
+
+    if (selVal === "__ADMIN_SELF__") {
+      targetName = manualVal || auth.currentUser?.email || "المشرف";
+      targetHandle = "مشرف المسابقة";
+      targetId = targetName.replace(/[^a-zA-Z0-9؀-ۿ]/g, "_");
+    } else if (selVal) {
+      targetId = selVal;
+      const cached = leaderboardCacheById[selVal] || {};
+      targetName = manualVal || cached.name || selVal;
+      targetHandle = cached.handle || "";
+    } else if (manualVal) {
+      targetName = manualVal;
+      targetId = manualVal.replace(/[^a-zA-Z0-9؀-ۿ]/g, "_");
+    } else {
+      showToast("⚠️ اختر متسابقاً أو اكتب اسماً أولاً.");
+      return;
+    }
+
+    try {
+      const lbRef = doc(db, "leaderboard", targetId);
+      const snap = await getDoc(lbRef);
+      const existing = snap.exists() ? snap.data() : { name: targetName, handle: targetHandle, points: 0, daysCount: 0 };
+      const currentPts = Number(existing.points || 0);
+
+      let nextPts = currentPts;
+      let actionLabel = "";
+      if (mode === "reward") {
+        nextPts = currentPts + rawPts;
+        actionLabel = `مكافأة (+${rawPts})`;
+      } else if (mode === "punish") {
+        nextPts = Math.max(0, currentPts - rawPts);
+        actionLabel = `سحب نقاط (-${rawPts})`;
+      } else if (mode === "set") {
+        nextPts = rawPts;
+        actionLabel = `تعيين الرصيد (= ${rawPts})`;
+      }
+
+      await setDoc(lbRef, {
+        name: existing.name || targetName,
+        handle: existing.handle || targetHandle,
+        points: nextPts,
+        daysCount: existing.daysCount || 0,
+        gradedDays: existing.gradedDays || {},
+        lastPointAdjustment: {
+          mode: mode,
+          amount: rawPts,
+          reason: reason,
+          by: auth.currentUser?.email || "admin",
+          at: new Date().toISOString()
+        },
+        lastActive: new Date().toISOString()
+      }, { merge: true });
+
+      leaderboardCacheById[targetId] = {
+        ...(existing || {}),
+        name: existing.name || targetName,
+        points: nextPts,
+        lastPointAdjustment: {
+          mode: mode,
+          amount: rawPts,
+          reason: reason,
+          by: auth.currentUser?.email || "admin",
+          at: new Date().toISOString()
+        }
+      };
+      await loadLeaderboard();
+      await loadContestantsForAdmin();
+      await refreshContestantPointsCard();
+      showToast(`✅ تم ${actionLabel} للمستخدم (${existing.name || targetName}) — الرصيد الجديد: ${nextPts} نقطة`);
+    } catch (e) {
+      console.error(e);
+      showToast("❌ تعذر تحديث النقاط في قاعدة البيانات.");
+    }
+  };
+
   async function loadLeaderboard() {
     const listEl = document.getElementById("leaderboardList");
     try {
@@ -1624,23 +1875,34 @@
         return;
       }
 
+      leaderboardCacheById = {};
       let html = "";
       let rank = 1;
       snap.forEach((docSnap) => {
         const d = docSnap.data();
+        leaderboardCacheById[docSnap.id] = d;
         const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`;
         const topClass = rank <= 3 ? `top-${rank}` : "";
-        const userMaxPts = getTotalMaxPointsForUser(d);
-        const ptsText = userMaxPts > 0 ? `${d.points || 0} / ${userMaxPts} نقطة` : `${d.points || 0} نقطة`;
+        const ptsVal = Number(d.points || 0);
+        const ptsText = `${ptsVal} نقطة`;
+        const adj = d.lastPointAdjustment;
+        let adjBadge = "";
+        if (adj && adj.mode === "reward") {
+          adjBadge = `<span style="display:inline-block; margin-right:6px; background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:2px 8px; border-radius:999px; font-size:0.74rem; font-weight:800;">🎁 مكافأة +${adj.amount}${adj.reason ? ` (${adj.reason})` : ""}</span>`;
+        } else if (adj && adj.mode === "punish") {
+          adjBadge = `<span style="display:inline-block; margin-right:6px; background:#ffe4e6; color:#be123c; border:1px solid #fda4af; padding:2px 8px; border-radius:999px; font-size:0.74rem; font-weight:800;">⛔ عقوبة -${adj.amount}${adj.reason ? ` (${adj.reason})` : ""}</span>`;
+        }
         html += `
           <div class="lb-row ${topClass}">
-            <div><strong>${medal} ${d.name}</strong> <span style="font-size:0.8rem; color:var(--text-muted);">${d.handle ? `(${d.handle})` : ""}</span></div>
+            <div><strong>${medal} ${d.name}</strong> ${d.handle ? `<span style="font-size:0.82rem; font-weight:700; color:var(--text-muted);">• ${d.handle}</span>` : ""}${adjBadge}</div>
             <div style="font-weight:800; color:var(--emerald-main);">${ptsText}</div>
           </div>
         `;
         rank++;
       });
       listEl.innerHTML = html;
+      refreshContestantPointsCard();
+      if (isAdmin) loadContestantsForAdmin();
     } catch (e) {
       listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted);">بانتظار تفعيل قاعدة بيانات Firestore...</p>`;
     }
@@ -1824,7 +2086,8 @@
       btn.classList.add("logged-in");
       panel.classList.add("active");
       renderAdminDaysGrid();
-    refreshThreeQuestionBoxes();
+      refreshThreeQuestionBoxes();
+      loadContestantsForAdmin();
     } else {
       btn.textContent = "🔒 بوابة المشرف";
       btn.classList.remove("logged-in");
