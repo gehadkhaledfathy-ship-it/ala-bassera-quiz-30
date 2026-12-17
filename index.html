@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>المسابقة الكبرى (300 سؤال) | قناة على بصيرة</title>
+<title>🔥المسابقة الكبرى على بصيرة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -981,6 +981,7 @@
         <button class="btn btn-gold" onclick="copyDailyPost(false)">📋 نسخ الأسئلة للقناة</button>
         <button class="btn btn-emerald" onclick="copyDailyPost(true)">✅ نسخ الأسئلة + الإجابات</button>
         <button class="btn" style="background:#f5d76e; color:#041f18;" onclick="gradeDaySubmissions()">⚖️ تصحيح إجابات اليوم واعتماد النقاط</button>
+        <button class="btn" style="background:#10b981; color:#fff;" onclick="gradeAllOpenDaysSubmissions()">⚡ تصحيح كل غير المصحح (الأيام المفتوحة فقط)</button>
         <button class="btn" style="background:#fff; color:#062c22;" onclick="revealAllAnswers()">👁️ كشف الإجابات</button>
       </div>
     </div>
@@ -1619,6 +1620,44 @@
     return gradedCount;
   }
 
+  window.gradeAllOpenDaysSubmissions = async function() {
+    if (!isAdmin) return;
+    const sortedOpenDays = Array.from(openDaysSet).sort((a, b) => a - b);
+    if (sortedOpenDays.length === 0) {
+      showToast("🔒 لا توجد أيام مفتوحة حالياً للتصحيح.");
+      return;
+    }
+
+    const ok = confirm(
+      `سيتم فحص وتصحيح جميع الإجابات غير المصححة في الأيام المفتوحة فقط (${sortedOpenDays.join("، ")}) وتجاهل الأيام المقفولة تماماً. هل تريد المتابعة؟`
+    );
+    if (!ok) return;
+
+    showToast(`⏳ جاري تصحيح غير المصحح في (${sortedOpenDays.length}) أيام مفتوحة...`);
+    try {
+      let totalGraded = 0;
+      let gradedDaysSummary = [];
+      for (const d of sortedOpenDays) {
+        // التأكد أن اليوم ما زال مفتوحاً وغير مقفول
+        if (!openDaysSet.has(d)) continue;
+        const count = await gradeSubmissionsForDayInternal(d, true);
+        if (count > 0) {
+          totalGraded += count;
+          gradedDaysSummary.push(`اليوم ${d}: ${count}`);
+        }
+      }
+
+      if (totalGraded > 0) {
+        showToast(`✅ تم تصحيح (${totalGraded}) مشاركة في الأيام المفتوحة فقط (${gradedDaysSummary.join(" | ")})!`);
+      } else {
+        showToast("ℹ️ لا توجد إجابات غير مصححة في الأيام المفتوحة حالياً.");
+      }
+    } catch (e) {
+      console.error(e);
+      showToast("❌ حدث خطأ أثناء تصحيح الأيام المفتوحة.");
+    }
+  };
+
   window.gradeDaySubmissions = async function() {
     if (!isAdmin) return;
     showToast("⏳ جاري تصحيح إجابات المتسابقين لليوم " + selectedDay + "...");
@@ -1633,22 +1672,46 @@
     }
   };
 
-  async function checkMidnightAutoGrade() {
+  async function checkMidnightAutoGrade(forceExactMidnight = false) {
     const now = new Date();
     const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const lastRunKey = localStorage.getItem("baseera_last_midnight_grade_date");
-    if (now.getHours() === 0 && lastRunKey !== todayKey) {
-      localStorage.setItem("baseera_last_midnight_grade_date", todayKey);
-      try {
-        let totalGraded = 0;
-        for (let d = 1; d <= 30; d++) {
-          totalGraded += await gradeSubmissionsForDayInternal(d, true);
+    const isMidnightWindow = (now.getHours() === 0) && (forceExactMidnight || (now.getMinutes() === 0 && now.getSeconds() <= 59) || now.getMinutes() >= 0);
+
+    if (isMidnightWindow && lastRunKey !== todayKey) {
+      const scheduledDay = getScheduledDayForDate(now);
+      // تطبيق التصحيح التلقائي الشامل عند الساعة 12:00 بالضبط لكل الأيام من 19 إلى 30 (وكذلك الأيام السابقة المفتوحة غير المصححة)
+      if (scheduledDay >= 19 && scheduledDay <= 30) {
+        localStorage.setItem("baseera_last_midnight_grade_date", todayKey);
+        try {
+          let totalGraded = 0;
+          const sortedOpenDays = Array.from(openDaysSet).sort((a, b) => a - b);
+          for (const d of sortedOpenDays) {
+            totalGraded += await gradeSubmissionsForDayInternal(d, true);
+          }
+          // التأكد أيضاً من تصحيح اليوم السابق (إن كان بين 19 و 30 أو مفتوحاً) واليوم الحالي
+          if (!openDaysSet.has(scheduledDay - 1) && (scheduledDay - 1) >= 1) {
+            totalGraded += await gradeSubmissionsForDayInternal(scheduledDay - 1, true);
+          }
+          if (totalGraded > 0) {
+            showToast(`🕛 الساعة 12:00 بالضبط: تم التصحيح التلقائي لعدد (${totalGraded}) مشاركة (من اليوم 19 إلى 30)!`);
+          }
+        } catch (e) {
+          console.warn("Midnight auto-grade skipped or restricted by rules:", e);
         }
-        if (totalGraded > 0) {
-          showToast(`🕛 تم التصحيح التلقائي الساعة 12:00 لعدد (${totalGraded}) مشاركة!`);
+      } else {
+        localStorage.setItem("baseera_last_midnight_grade_date", todayKey);
+        try {
+          let totalGraded = 0;
+          for (let d = 1; d <= 30; d++) {
+            totalGraded += await gradeSubmissionsForDayInternal(d, true);
+          }
+          if (totalGraded > 0) {
+            showToast(`🕛 تم التصحيح التلقائي الساعة 12:00 لعدد (${totalGraded}) مشاركة!`);
+          }
+        } catch (e) {
+          // ignore if rules block writes
         }
-      } catch (e) {
-        // ignore if rules block writes
       }
     }
   }
@@ -2428,9 +2491,12 @@
     const s = String(Math.floor((diff / 1000) % 60)).padStart(2, "0");
     const timerEl = document.getElementById("nextDropTimer");
     if (timerEl) timerEl.textContent = `${h}:${m}:${s}`;
-    if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() < 5) {
+    if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() === 0) {
       syncScheduledDaysUpToNow(now, true, true);
-      checkMidnightAutoGrade();
+      checkMidnightAutoGrade(true);
+    } else if (now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() < 10) {
+      syncScheduledDaysUpToNow(now, true, true);
+      checkMidnightAutoGrade(true);
     }
   }, 1000);
 
