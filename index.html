@@ -1626,8 +1626,9 @@
   };
 
   async function gradeSubmissionsForDayInternal(targetDay, silent = false) {
-    await fetchSecretAnswersForDay(targetDay);
-    const q = query(collection(db, "submissions"), where("day", "==", targetDay));
+    const dayNum = Number(targetDay);
+    await fetchSecretAnswersForDay(dayNum);
+    const q = query(collection(db, "submissions"), where("day", "==", dayNum));
     const snap = await getDocs(q);
 
     if (snap.empty) {
@@ -1636,74 +1637,108 @@
     }
 
     let gradedCount = 0;
+    let errorCount = 0;
+    let lastErrorMsg = "";
+    const dayQs = getQuestionsForDay(dayNum);
+
     for (const subDoc of snap.docs) {
-      const sub = subDoc.data();
-      if (sub.graded) continue;
+      try {
+        const sub = subDoc.data() || {};
+        if (sub.graded) continue;
 
-      let earnedPoints = 0;
-      const userAns = sub.answers || {};
-      const dayQs = getQuestionsForDay(targetDay);
-      const breakdown = {};
+        const safeUserId = String(sub.userId || sub.handle || sub.name || "")
+          .trim()
+          .replace(/[^a-zA-Z0-9\u0600-\u06FF_]/g, "_");
+        if (!safeUserId) {
+          console.warn("تخطي مشاركة بدون معرّف صالح:", subDoc.id);
+          errorCount++;
+          continue;
+        }
 
-      for (const qObj of dayQs) {
-        const secret = secretAnswersMap[qObj.id] || fallbackSecretAnswers[qObj.id];
-        const chosenRaw = userAns[qObj.id];
-        const chosenIdx = chosenRaw !== undefined ? parseInt(chosenRaw) : null;
-        const isCorrect = chosenIdx !== null && chosenIdx === secret.ans;
-        const pts = isCorrect ? LEVEL_META[qObj.level].points : 0;
-        earnedPoints += pts;
-        breakdown[qObj.id] = {
-          chosen: chosenIdx,
-          correct: secret.ans,
-          isCorrect: isCorrect,
-          points: pts
-        };
-      }
+        let earnedPoints = 0;
+        const userAns = (sub.answers && typeof sub.answers === "object") ? sub.answers : {};
+        const breakdown = {};
 
-      const lbRef = doc(db, "leaderboard", sub.userId);
-      const lbSnap = await getDoc(lbRef);
-      const lbData = lbSnap.exists() ? lbSnap.data() : {};
-      const gradedDaysMap = (lbData.gradedDays && typeof lbData.gradedDays === "object") ? { ...lbData.gradedDays } : {};
+        for (const qObj of dayQs) {
+          if (!qObj || qObj.id === undefined) continue;
+          const secret = secretAnswersMap[qObj.id] || fallbackSecretAnswers[qObj.id] || (
+            qObj.ans !== undefined ? { ans: Number(qObj.ans), info: qObj.info || "" } : null
+          );
+          if (!secret || secret.ans === undefined) {
+            console.warn(`لم يُعثر على مفتاح إجابة للسؤال ${qObj.id} في اليوم ${dayNum}`);
+            continue;
+          }
 
-      // منع احتساب درجة مكررة لنفس اليوم في لوحة الشرف خاصة لليومين 1 و 2 وكل الأيام المصححة
-      if (gradedDaysMap[targetDay] !== undefined) {
+          const chosenRaw = userAns[qObj.id];
+          const chosenIdx = (chosenRaw !== undefined && chosenRaw !== null && chosenRaw !== "")
+            ? parseInt(chosenRaw, 10)
+            : null;
+          const correctIdx = parseInt(secret.ans, 10);
+          const isCorrect = chosenIdx !== null && !Number.isNaN(chosenIdx) && chosenIdx === correctIdx;
+          const pts = isCorrect ? (LEVEL_META[qObj.level]?.points || 0) : 0;
+
+          earnedPoints += pts;
+          breakdown[qObj.id] = {
+            chosen: chosenIdx,
+            correct: correctIdx,
+            isCorrect: isCorrect,
+            points: pts
+          };
+        }
+
+        const lbRef = doc(db, "leaderboard", safeUserId);
+        const lbSnap = await getDoc(lbRef);
+        const lbData = lbSnap.exists() ? (lbSnap.data() || {}) : {};
+        const gradedDaysMap = (lbData.gradedDays && typeof lbData.gradedDays === "object")
+          ? { ...lbData.gradedDays }
+          : {};
+
+        if (gradedDaysMap[dayNum] !== undefined) {
+          await setDoc(doc(db, "submissions", subDoc.id), {
+            graded: true,
+            scoreAwarded: Number(gradedDaysMap[dayNum]) || 0,
+            breakdown: breakdown,
+            gradedAt: new Date().toISOString()
+          }, { merge: true });
+          continue;
+        }
+
+        const currentPoints = Number(lbData.points) || 0;
+        const currentDays = Number(lbData.daysCount) || 0;
+        gradedDaysMap[dayNum] = earnedPoints;
+
+        await setDoc(lbRef, {
+          name: sub.name || lbData.name || safeUserId,
+          handle: sub.handle || lbData.handle || "",
+          points: currentPoints + earnedPoints,
+          daysCount: currentDays + 1,
+          gradedDays: gradedDaysMap,
+          lastActive: new Date().toISOString()
+        }, { merge: true });
+
         await setDoc(doc(db, "submissions", subDoc.id), {
           graded: true,
-          scoreAwarded: gradedDaysMap[targetDay],
+          scoreAwarded: earnedPoints,
           breakdown: breakdown,
           gradedAt: new Date().toISOString()
         }, { merge: true });
-        continue;
+        gradedCount++;
+      } catch (subErr) {
+        errorCount++;
+        lastErrorMsg = subErr?.message || String(subErr);
+        console.error(`خطأ في تصحيح المشاركة (${subDoc.id}) لليوم ${dayNum}:`, subErr);
       }
-
-      const currentPoints = lbData.points || 0;
-      const currentDays = lbData.daysCount || 0;
-      gradedDaysMap[targetDay] = earnedPoints;
-
-      await setDoc(lbRef, {
-        name: sub.name,
-        handle: sub.handle || "",
-        points: currentPoints + earnedPoints,
-        daysCount: currentDays + 1,
-        gradedDays: gradedDaysMap,
-        lastActive: new Date().toISOString()
-      }, { merge: true });
-
-      await setDoc(doc(db, "submissions", subDoc.id), {
-        graded: true,
-        scoreAwarded: earnedPoints,
-        breakdown: breakdown,
-        gradedAt: new Date().toISOString()
-      }, { merge: true });
-      gradedCount++;
     }
 
     if (gradedCount > 0) {
       loadLeaderboard();
-      if (targetDay === selectedDay) {
+      if (dayNum === selectedDay) {
         await loadUserSubmissionForDay(selectedDay);
         renderQuestions(selectedDay);
       }
+    }
+    if (!silent && errorCount > 0) {
+      showToast(`⚠️ تم تصحيح (${gradedCount}) وتخطي (${errorCount}) مشاركة بها خطأ: ${lastErrorMsg}`);
     }
     return gradedCount;
   }
@@ -1755,8 +1790,8 @@
         showToast(`✅ تم تصحيح (${gradedCount}) مشاركة وتحديث لوحة الشرف بنجاح!`);
       }
     } catch (e) {
-      console.error(e);
-      showToast("❌ حدث خطأ أثناء التصحيح السحابي.");
+      console.error("Grade Day Error:", e);
+      showToast(`❌ خطأ أثناء التصحيح السحابي: ${e?.message || e}`);
     }
   };
 
@@ -2473,6 +2508,7 @@
     const catFilter = document.getElementById("categoryFilter")?.value || "all";
     const items = getQuestionsForDay(selectedDay).filter(q => (currentLevelFilter === "all" || q.level === currentLevelFilter) && (catFilter === "all" || q.cat === catFilter));
     const letters = ["أ", "ب", "ج", "د"];
+    const startIdx = (selectedDay - 1) * 10;
 
     let text = withAnswers
       ? `۞ الإجابات النموذجية — مسابقة على بصيرة ۞\n📅 اليوم (${selectedDay})\n══════════════════════\n\n`
